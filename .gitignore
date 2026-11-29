@@ -1,0 +1,5 @@
+.env
+.mfp-session.json
+.mfp-session.tmp
+.venv/
+__pycache__/

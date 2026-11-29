@@ -1,0 +1,13 @@
+[Unit]
+Description=MyFitnessPal connector for Claude (MCP server)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+WorkingDirectory=%h/my-fitness-pal-claude-connector
+ExecStart=%h/my-fitness-pal-claude-connector/.venv/bin/python server.py
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
