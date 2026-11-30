@@ -6,6 +6,9 @@ food diary and to log calorie estimates as "Quick add" entries on a given date a
 Configuration comes from .env (see .env.example). The MCP endpoint is
 http://HOST:PORT/mcp/CONNECTOR_TOKEN: the token in the path is what keeps it private, so serve
 it only over HTTPS (for example, behind a Cloudflare tunnel).
+
+`server.py --check` only checks (and renews) the MyFitnessPal session, for a daily timer: when the
+session has expired, it emails NOTIFY_TO (as the tools do) and exits with status 1.
 """
 
 from __future__ import annotations
@@ -26,9 +29,11 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 import mfp
+import notify
 
 ROOT = Path(__file__).resolve().parent
 SESSION_FILE = ROOT / ".mfp-session.json"
+EXPIRY_MARKER = ROOT / ".expiry-notified"
 
 INSTRUCTIONS = """\
 Tools for the user's MyFitnessPal food diary.
@@ -55,6 +60,7 @@ def load_env(path: Path) -> None:
 
 load_env(ROOT / ".env")
 cookies = mfp.CookieStore(os.environ.get("MFP_SESSION_COOKIE", ""), SESSION_FILE)
+notifier = notify.ExpiryNotifier(EXPIRY_MARKER, cookies.configured)
 TIMEZONE = os.environ.get("TIMEZONE") or None
 
 server = MCPServer(name="MyFitnessPal", instructions=INSTRUCTIONS, version="1.0.0")
@@ -66,11 +72,13 @@ def with_mfp(action):
         raise ToolError("MFP_SESSION_COOKIE is not set on the connector server")
     try:
         client = mfp.MyFitnessPal(cookies.current())
+        notifier.session_ok()
         try:
             return action(client)
         finally:
             cookies.save(client.cookie())
     except mfp.SessionExpired as e:
+        notifier.session_expired(str(e))
         raise ToolError(f"{e}: the MyFitnessPal session expired; a new browser cookie has to be set "
                         "in the connector's .env (MFP_SESSION_COOKIE) and the connector restarted") from e
     except mfp.InvalidInput as e:
@@ -151,9 +159,22 @@ def build_app():
     return app
 
 
+def check_session() -> int:
+    """Checks and renews the session; emails when it has expired."""
+    try:
+        with_mfp(lambda client: None)
+    except ToolError as e:
+        print(e, file=sys.stderr)
+        return 1
+    print("MyFitnessPal session OK")
+    return 0
+
+
 def main() -> None:
     if not cookies.configured:
         sys.exit("MFP_SESSION_COOKIE must be set in .env")
+    if "--check" in sys.argv[1:]:
+        sys.exit(check_session())
     uvicorn.run(build_app(), host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8791")),
                 log_level="info", proxy_headers=True, access_log=False)
 

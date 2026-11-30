@@ -1,0 +1,9 @@
+[Unit]
+Description=Check the MyFitnessPal session of the Claude connector (email if it expired)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/my-fitness-pal-claude-connector
+ExecStart=%h/my-fitness-pal-claude-connector/.venv/bin/python server.py --check

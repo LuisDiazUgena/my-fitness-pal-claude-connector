@@ -3,3 +3,4 @@
 .mfp-session.tmp
 .venv/
 __pycache__/
+.expiry-notified

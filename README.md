@@ -55,6 +55,7 @@ curl http://127.0.0.1:8791/health         # → ok
 | `HOST`, `PORT` | Where the server listens (default `127.0.0.1:8791`). Use `0.0.0.0` if the tunnel runs on another machine of your network. |
 | `TIMEZONE` | Time zone for `today` / `yesterday`, e.g. `Europe/Madrid` (default: the machine's). |
 | `ALLOWED_HOSTS` | Optional. Comma-separated `Host` headers to accept (e.g. `mfp.example.com`); others are rejected. |
+| `SMTP_USER`, `SMTP_PASSWORD`, `NOTIFY_TO` | Optional. When set, an email is sent to `NOTIFY_TO` when the MyFitnessPal session expires: once per expiry, found by a tool call or by the daily check. Gmail is used by default, with an [app password](https://myaccount.google.com/apppasswords); for another provider, also set `SMTP_HOST` and `SMTP_PORT` (SSL). |
 
 `.env` and `.mfp-session.json` are in `.gitignore`: they are credentials, so never commit them.
 
@@ -68,7 +69,18 @@ sudo loginctl enable-linger $USER                   # keep it running when you a
 journalctl --user -u mfp-claude-connector -n 20
 ```
 
-The unit expects the project at `~/my-fitness-pal-claude-connector`.
+The units expect the project at `~/my-fitness-pal-claude-connector`.
+
+A daily check at 08:30 renews the session and, if it has expired, emails you (see `SMTP_*` above) before you find out from Claude:
+
+```bash
+cp deploy/systemd/mfp-claude-connector-check.* ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now mfp-claude-connector-check.timer
+.venv/bin/python server.py --check                  # check now
+```
+
+**One session per program.** If another program also uses your MyFitnessPal account with a session cookie, do not copy its cookie: when two programs keep renewing the same session, MyFitnessPal invalidates it. Log in in a private window, copy the cookie from there and close the window without logging out.
 
 ### Publish it
 
